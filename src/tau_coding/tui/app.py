@@ -116,6 +116,7 @@ from tau_coding.provider_catalog import (
     BUILTIN_PROVIDER_CATALOG,
     ProviderCatalogEntry,
     builtin_provider_entry,
+    featured_provider_entries,
 )
 from tau_coding.provider_config import (
     DEFAULT_MODEL,
@@ -2766,6 +2767,25 @@ class _LoginFlowAction(Enum):
     BACK = auto()
 
 
+# Sentinel returned by the featured login picker to reveal every provider.
+OTHER_PROVIDERS_NAME = "__other_providers__"
+
+
+def _other_providers_entry() -> ProviderCatalogEntry:
+    """Return the pseudo-entry that opens the full provider list."""
+    return ProviderCatalogEntry(
+        name=OTHER_PROVIDERS_NAME,
+        display_name="Other providers…",
+        kind="openai-compatible",
+        base_url="",
+        api_key_env="",
+        credential_name=None,
+        models=(),
+        default_model="",
+        docs_url="",
+    )
+
+
 class LoginProviderPickerScreen(ModalScreen[str | _LoginFlowAction | None]):
     """Searchable provider picker for the TUI login flow."""
 
@@ -2784,11 +2804,16 @@ class LoginProviderPickerScreen(ModalScreen[str | _LoginFlowAction | None]):
         theme: TuiTheme,
         title: str = "Login",
         back_on_cancel: bool = False,
+        pinned_names: Sequence[str] = (),
+        search_pool: Sequence[ProviderCatalogEntry] | None = None,
     ) -> None:
         super().__init__()
         self.providers = tuple(providers)
         self.back_on_cancel = back_on_cancel
         self.visible_providers = self.providers
+        self.pinned_names = frozenset(pinned_names)
+        # The default view may be a curated subset while search spans everything.
+        self.search_pool = tuple(search_pool) if search_pool is not None else None
         self.theme = theme
         self.title_text = title
 
@@ -2819,7 +2844,20 @@ class LoginProviderPickerScreen(ModalScreen[str | _LoginFlowAction | None]):
         if event.input.id != "login-provider-search":
             return
         event.stop()
-        self.visible_providers = _filter_login_providers(self.providers, event.value)
+        if self.search_pool is not None and event.value.strip():
+            self.visible_providers = _filter_login_providers(self.search_pool, event.value)
+            await self._refresh_provider_list()
+            return
+        matched = _filter_login_providers(self.providers, event.value)
+        if self.pinned_names:
+            matched = tuple(
+                provider for provider in matched if provider.name not in self.pinned_names
+            )
+            pinned = tuple(
+                provider for provider in self.providers if provider.name in self.pinned_names
+            )
+            matched = (*matched, *pinned)
+        self.visible_providers = matched
         await self._refresh_provider_list()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -7347,15 +7385,41 @@ class TauTuiApp(App[None]):
         if not providers:
             self._notify("No login providers are available for that method.", severity="warning")
             return
+        self._open_login_provider_picker(providers, method=method)
+
+    def _open_login_provider_picker(
+        self,
+        providers: Sequence[ProviderCatalogEntry],
+        *,
+        method: str | None,
+        full_list: bool = False,
+    ) -> None:
+        """Show featured providers with an entry that reveals the full list."""
+        all_providers = tuple(providers)
+        search_pool: tuple[ProviderCatalogEntry, ...] | None = None
+        if full_list:
+            choices = all_providers
+            pinned: tuple[str, ...] = ()
+        else:
+            featured = featured_provider_entries(all_providers)
+            choices = featured if featured else all_providers
+            pinned = ()
+            if len(choices) < len(all_providers):
+                choices = (*choices, _other_providers_entry())
+                pinned = (OTHER_PROVIDERS_NAME,)
+                search_pool = all_providers
         self.push_screen(
             LoginProviderPickerScreen(
-                providers,
+                choices,
                 theme=self.tui_settings.resolved_theme,
                 back_on_cancel=True,
+                pinned_names=pinned,
+                search_pool=search_pool,
             ),
             callback=lambda provider_name: self._handle_login_provider_result(
                 provider_name,
                 method=method,
+                all_providers=all_providers,
             ),
         )
 
@@ -7364,9 +7428,12 @@ class TauTuiApp(App[None]):
         provider_name: str | _LoginFlowAction | None,
         *,
         method: str | None = None,
+        all_providers: tuple[ProviderCatalogEntry, ...] = (),
     ) -> None:
         if provider_name is _LoginFlowAction.BACK:
             self._open_login_picker()
+        elif provider_name == OTHER_PROVIDERS_NAME:
+            self._open_login_provider_picker(all_providers, method=method, full_list=True)
         elif provider_name is not None:
             self._open_login(provider_name, method=method)
 
@@ -8567,6 +8634,8 @@ def _derived_api_key_env(provider_name: str) -> str:
 
 
 def _login_provider_label(provider: ProviderCatalogEntry) -> str:
+    if provider.name == OTHER_PROVIDERS_NAME:
+        return provider.display_name
     return f"{provider.display_name} — {provider.name}"
 
 

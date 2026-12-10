@@ -206,6 +206,7 @@ def test_builtin_catalog_entries_enable_model_discovery() -> None:
         ("greenpt", "https://api.greenpt.ai/v1"),
         ("greenpt-us", "https://api.us.greenpt.ai/v1"),
         ("viro", "https://api.viro.app/v1"),
+        ("publicai", "https://api.publicai.co/v1"),
     ):
         entry = entries[name]
         assert entry.model_discovery is True, name
@@ -217,7 +218,7 @@ def test_other_openai_compatible_entries_do_not_enable_discovery() -> None:
     # The opt-in flag must stay off for stable cloud catalogs so activation
     # never triggers an extra /v1/models probe for them.
     for entry in BUILTIN_PROVIDER_CATALOG:
-        if entry.name in {"greenpt", "greenpt-us", "viro", "openai-codex"}:
+        if entry.name in {"greenpt", "greenpt-us", "viro", "publicai", "openai-codex"}:
             continue
         assert entry.model_discovery is False, entry.name
 

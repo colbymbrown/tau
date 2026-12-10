@@ -9,33 +9,56 @@ OpenAI-compatible endpoints (including local models).
 
 ## The fastest setup: `/login`
 
-Start Tau and use `/login` to connect a provider. The provider picker includes
-a search field, which is especially useful for the longer API-key provider list:
+Start Tau and use `/login` to connect a provider. The API-key picker surfaces a
+curated set first — **GreenPT**, **GreenPT US**, **Viro AI**, and the **Public AI
+Inference Utility**. Choose **Other providers…** to browse the rest of the
+built-in catalog (OpenAI, Anthropic, OpenRouter, Hugging Face, …), or type in the
+search field to search every built-in provider at once:
 
 ```bash
 tau
 ```
 
 ```text
-/login              # choose a login method
-/login openai       # save an OpenAI API key
-/login openai-codex # authenticate a Codex/ChatGPT subscription via OAuth
+/login                 # choose a login method
+/login greenpt         # save a GreenPT (EU) API key
+/login greenpt-us      # save a GreenPT US API key
+/login viro            # save a Viro AI API key
+/login publicai        # save a Public AI Inference Utility API key
+/login openai          # save an OpenAI API key (also reachable via Other providers…)
+/login openai-codex    # authenticate a Codex/ChatGPT subscription via OAuth
 /login anthropic-subscription # authenticate Claude Pro/Max via OAuth
-/login anthropic-api # save an Anthropic API key
-/login github-copilot # authenticate GitHub Copilot with a device code
-/login opencode-go  # save an OpenCode Go API key
-/login nvidia       # save an NVIDIA NIM API key
-/login custom       # add an OpenAI-compatible custom provider
+/login anthropic-api   # save an Anthropic API key
+/login github-copilot  # authenticate GitHub Copilot with a device code
+/login custom          # add an OpenAI-compatible custom provider
 ```
 
-The bare `/login` picker also offers **Local server** templates (Ollama, LM
-Studio, vLLM, Unsloth, llama.cpp server) — see
+You can log in to any built-in provider directly by name, whether or not it
+appears in the curated picker. The bare `/login` picker also offers **Local
+server** templates (Ollama, LM Studio, vLLM, Unsloth, llama.cpp server) — see
 [Local server login templates](#local-server-login-templates).
 
-Built-in providers include **OpenAI**, **Anthropic**, **OpenAI Codex**
-(subscription), **GitHub Copilot**, **OpenCode Go**, **OpenCode Zen**,
-**Moonshot AI (Kimi)**, **Kimi Code** (subscription), **OpenRouter**, **Hugging Face**,
-and **NVIDIA NIM**.
+### GreenPT, Viro AI, and Public AI
+
+These OpenAI-compatible providers focus on open-weight and sovereign models.
+They auto-discover their model catalogs at runtime from `{base_url}/models`, so
+model additions appear without a Tau release.
+
+| Tau provider | Endpoint | Environment variable |
+| --- | --- | --- |
+| `greenpt` | `https://api.greenpt.ai/v1` (EU, full catalog) | `GREENPT_API_KEY` |
+| `greenpt-us` | `https://api.us.greenpt.ai/v1` (US subset) | `GREENPT_API_KEY` |
+| `viro` | `https://api.viro.app/v1` | `VIRO_API_KEY` |
+| `publicai` | `https://api.publicai.co/v1` | `PUBLICAI_API_KEY` |
+
+`greenpt` and `greenpt-us` share one API key (`GREENPT_API_KEY`) but store
+separate saved credentials, so `/login greenpt` and `/login greenpt-us` can be
+configured independently. GreenPT's EU endpoint serves the full catalog; the US
+endpoint serves a smaller subset.
+
+The Public AI Inference Utility requires a `User-Agent` header, which Tau sends
+automatically. Its models are identified as `provider/model-name` (for example
+`swiss-ai/apertus-v1.5-70b`).
 
 ### OAuth subscriptions
 

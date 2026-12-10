@@ -10119,7 +10119,7 @@ async def test_tui_login_method_picker_supports_arrow_keys() -> None:
         assert isinstance(app.screen, LoginProviderPickerScreen)
         provider_list = app.screen.query_one("#login-provider-list", ListView)
         labels = [str(item.query_one(Label).render()) for item in provider_list.children]
-        assert labels[0] == "OpenAI — openai"
+        assert labels[0] == "GreenPT — greenpt"
 
 
 @pytest.mark.anyio
@@ -10321,7 +10321,7 @@ async def test_tui_login_api_key_opens_api_provider_picker() -> None:
         assert isinstance(app.screen, LoginProviderPickerScreen)
         provider_list = app.screen.query_one("#login-provider-list", ListView)
         labels = [str(item.query_one(Label).render()) for item in provider_list.children]
-        assert labels[0] == "OpenAI — openai"
+        assert labels[0] == "GreenPT — greenpt"
         assert "OpenAI Codex subscription — openai-codex" not in labels
 
         await pilot.press("down")
@@ -10329,7 +10329,64 @@ async def test_tui_login_api_key_opens_api_provider_picker() -> None:
         await pilot.pause()
 
         assert isinstance(app.screen, LoginScreen)
-        assert app.screen.provider.name == "anthropic"
+        assert app.screen.provider.name == "greenpt-us"
+
+
+@pytest.mark.anyio
+async def test_tui_login_api_provider_picker_hides_other_providers_behind_other_entry() -> None:
+    app = TauTuiApp(FakeSession())
+
+    async with app.run_test() as pilot:
+        prompt = app.query_one("#prompt")
+        prompt.value = "/login"
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert isinstance(app.screen, LoginMethodPickerScreen)
+        app.screen.action_cursor_down()
+        app.screen.action_select_cursor()
+        await pilot.pause()
+
+        assert isinstance(app.screen, LoginProviderPickerScreen)
+        provider_list = app.screen.query_one("#login-provider-list", ListView)
+        labels = [str(item.query_one(Label).render()) for item in provider_list.children]
+        assert labels == [
+            "GreenPT — greenpt",
+            "GreenPT US — greenpt-us",
+            "Viro AI — viro",
+            "Public AI Inference Utility — publicai",
+            "Other providers…",
+        ]
+
+        # Typing on the curated screen still searches every built-in provider.
+        search = app.screen.query_one("#login-provider-search", Input)
+        search.value = "openai"
+        await pilot.wait_for_scheduled_animations()
+        labels = [str(item.query_one(Label).render()) for item in provider_list.children]
+        assert "OpenAI — openai" in labels
+        assert "Other providers…" not in labels
+
+        # Clearing the query restores the curated list plus the Other entry.
+        search.value = ""
+        await pilot.wait_for_scheduled_animations()
+        assert str(provider_list.children[-1].query_one(Label).render()) == "Other providers…"
+
+        other_index = next(
+            index
+            for index, provider in enumerate(app.screen.visible_providers)
+            if provider.name == tui_app.OTHER_PROVIDERS_NAME
+        )
+        provider_list.index = other_index
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert isinstance(app.screen, LoginProviderPickerScreen)
+        full_labels = [
+            str(item.query_one(Label).render())
+            for item in app.screen.query_one("#login-provider-list", ListView).children
+        ]
+        assert "OpenAI — openai" in full_labels
+        assert "Other providers…" not in full_labels
 
 
 @pytest.mark.anyio

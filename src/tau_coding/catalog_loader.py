@@ -112,6 +112,7 @@ class _CatalogProvider(BaseModel):
     auth_methods: tuple[AuthMethod, ...] = ("api_key",)
     model_discovery: bool = False
     require_api_key: bool = True
+    featured: bool = False
 
 
 class _CatalogFile(BaseModel):
@@ -517,6 +518,7 @@ def _entry_from_provider(provider: _CatalogProvider, *, source: str) -> Provider
         auth_methods=provider.auth_methods,
         model_discovery=provider.model_discovery,
         require_api_key=provider.require_api_key,
+        featured=provider.featured,
     )
 
 
@@ -663,6 +665,8 @@ def _raw_provider_from_entry(entry: ProviderCatalogEntry) -> dict[str, Any]:
         raw["model_discovery"] = True
     if not entry.require_api_key:
         raw["require_api_key"] = False
+    if entry.featured:
+        raw["featured"] = True
     return raw
 
 
@@ -736,6 +740,7 @@ def _catalog_to_toml(raw: dict[str, Any]) -> str:
             "auth_methods",
             "model_discovery",
             "require_api_key",
+            "featured",
         ):
             if key in provider:
                 lines.append(f"{key} = {_toml_value(provider[key])}")

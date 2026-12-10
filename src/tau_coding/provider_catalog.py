@@ -93,6 +93,7 @@ class ProviderCatalogEntry:
     auth_methods: tuple[AuthMethod, ...] = ("api_key",)
     model_discovery: bool = False
     require_api_key: bool = True
+    featured: bool = False
 
 
 def _load_builtin_catalog() -> tuple[ProviderCatalogEntry, ...]:
@@ -111,3 +112,11 @@ def builtin_provider_entry(name: str) -> ProviderCatalogEntry | None:
         if entry.name == name:
             return entry
     return None
+
+
+def featured_provider_entries(
+    providers: tuple[ProviderCatalogEntry, ...] | None = None,
+) -> tuple[ProviderCatalogEntry, ...]:
+    """Return the providers surfaced directly in the login picker."""
+    entries = BUILTIN_PROVIDER_CATALOG if providers is None else providers
+    return tuple(entry for entry in entries if entry.featured)

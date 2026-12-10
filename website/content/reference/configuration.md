@@ -206,6 +206,11 @@ metadata fields—including the complete `cost_tiers` array—replace the built-
 value. A model's `compat` wins over the provider's, so a built-in per-model value
 overrides a provider-level overlay — override at the model level to change it.
 
+`featured = true` on a provider entry surfaces it in the curated `/login`
+API-key picker. Built-in providers that omit the flag stay reachable through the
+picker's **Other providers…** entry and the picker's all-provider search. A user
+catalog overlay can feature a custom provider the same way.
+
 `removed_models` is an additive provider-scoped tombstone list. Tau applies it
 last and removes matching model-list, metadata, context-window, thinking, and
 default references after merging. Bundled tombstones therefore prevent stale

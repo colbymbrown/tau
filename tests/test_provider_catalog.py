@@ -18,6 +18,7 @@ from tau_coding.paths import TauPaths
 from tau_coding.provider_catalog import (
     BUILTIN_PROVIDER_CATALOG,
     builtin_provider_entry,
+    featured_provider_entries,
     model_cost_for_input_tokens,
 )
 from tau_coding.provider_config import load_provider_settings
@@ -84,10 +85,51 @@ def test_builtin_catalog_matches_expected_providers() -> None:
         "greenpt",
         "greenpt-us",
         "viro",
+        "publicai",
     ]
 
 
-def test_builtin_catalog_golden_anthropic_entry() -> None:
+def test_featured_providers_are_the_curated_four() -> None:
+    assert [entry.name for entry in featured_provider_entries()] == [
+        "greenpt",
+        "greenpt-us",
+        "viro",
+        "publicai",
+    ]
+    # The curated picker surfaces a small allowlist while every other built-in
+    # stays reachable through the "Other providers…" search entry.
+    assert len(featured_provider_entries()) < len(BUILTIN_PROVIDER_CATALOG)
+
+
+def test_builtin_catalog_golden_publicai_entry() -> None:
+    entry = builtin_provider_entry("publicai")
+    assert entry is not None
+    assert entry.display_name == "Public AI Inference Utility"
+    assert entry.kind == "openai-compatible"
+    assert entry.base_url == "https://api.publicai.co/v1"
+    assert entry.api_key_env == "PUBLICAI_API_KEY"
+    assert entry.credential_name == "publicai"
+    assert entry.api == "openai-completions"
+    assert entry.docs_url == "https://platform.publicai.co/docs"
+    assert entry.headers == {"User-Agent": "tau-coding-agent"}
+    assert entry.model_discovery is True
+    assert entry.default_model == "swiss-ai/apertus-v1.5-70b"
+    assert entry.default_model in entry.models
+    assert entry.context_windows is not None
+    assert entry.context_windows["swiss-ai/apertus-v1.5-70b"] == 262_144
+    assert entry.context_windows["BSC-LT/ALIA-40b-instruct"] == 65_536
+    assert set(entry.context_windows) == set(entry.models)
+    assert set(entry.model_metadata) == set(entry.models)
+    default_metadata = entry.model_metadata[entry.default_model]
+    assert default_metadata.name == "Apertus v1.5 70B"
+    assert default_metadata.context_window == 262_144
+    assert default_metadata.cost == {
+        "input": 0.82,
+        "output": 2.92,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+    }
+
     entry = builtin_provider_entry("anthropic")
     assert entry is not None
     assert entry.display_name == "Anthropic"
