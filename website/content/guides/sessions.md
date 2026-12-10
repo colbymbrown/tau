@@ -88,7 +88,16 @@ The active branch tip is the last session entry written. Plain **Enter**
 navigation is in-memory only: quitting before another action and reopening will
 return to the last non-legacy-leaf entry in file order. Your next message or
 state change uses the selected point as its parent, making the new branch the
-active persisted tip. **S** writes its branch summary immediately, so summarized
+active persisted tip — but what the selected point becomes depends on the kind
+of entry you selected:
+
+- **User message** — its text is copied into the prompt editor so you can
+  revise it, and the new message becomes a *sibling* of the original: it is
+  attached to the original message's parent, not to the message itself.
+- **Assistant message** — the session continues from that response, and the
+  next message becomes a *child* of the selected assistant message.
+
+**S** writes its branch summary immediately, so summarized
 navigation survives a restart even before another message.
 
 ## Recovering older sessions
@@ -149,12 +158,14 @@ This status is display-only: it is not saved to session history or sent to the
 model as context.
 
 HTML exports are self-contained and include two tabs: **Transcript** preserves
-the session tree and entries in storage order, while **Cache** summarizes the
+the session tree and entries in storage order, while **Usage** summarizes the
 active branch's model requests, including the requests that generate compaction
 and branch summaries, prompt caching, output and reasoning tokens, estimated
 API-rate cost, tool calls, and compactions. Summary-generation requests are
 labeled separately in the request table rather than blended into assistant turns.
-Cache charts are
+In that table, **Provider** is Tau's logical provider (for example, `openrouter`),
+while **Response Provider** is the backend clearly reported by a routing service.
+Unavailable or ambiguous backend metadata appears as `-`. Usage charts are
 interactive—hover for exact values and select a legend item to hide a
 series—and can be downloaded as static PNG images with white backgrounds. The
 export follows Tau's themes: tau-light in light mode and tau-dark in dark mode,

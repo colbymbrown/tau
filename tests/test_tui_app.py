@@ -979,7 +979,7 @@ def test_session_sidebar_brand_includes_current_version() -> None:
 
     console.print(_sidebar_brand(theme=TAU_DARK_THEME))
 
-    assert "τ = 2π  0.4.11" in console.export_text()
+    assert "τ = 2π  0.4.13" in console.export_text()
 
 
 def test_session_sidebar_uses_prominent_title_and_accented_section_headers() -> None:
@@ -11810,6 +11810,59 @@ async def test_tui_resume_refreshes_context_after_session_swap() -> None:
 
 
 @pytest.mark.anyio
+async def test_tui_resume_updates_cwd_before_restoring_relative_skill_read(
+    tmp_path: Path,
+) -> None:
+    source_cwd = tmp_path / "source"
+    destination_cwd = tmp_path / "destination"
+    source_cwd.mkdir()
+    destination_cwd.mkdir()
+    skill_path = destination_cwd / ".agents" / "skills" / "review" / "SKILL.md"
+
+    class CrossProjectSession(FakeSession):
+        def __init__(self) -> None:
+            super().__init__()
+            self.cwd = source_cwd
+            self.skills = ()
+
+        async def resume(self, session_id: str) -> str:
+            self.cwd = destination_cwd
+            self.skills = (Skill(name="review", path=skill_path, content="# Review"),)
+            self.messages = (
+                AssistantMessage(
+                    content=assistant_content(
+                        "Reading skill.",
+                        [
+                            ToolCall(
+                                id="call-1",
+                                name="read",
+                                arguments={"path": ".agents/skills/review/SKILL.md"},
+                            )
+                        ],
+                    )
+                ),
+                ToolResultMessage(
+                    tool_call_id="call-1",
+                    tool_name="read",
+                    content=[TextContent(text="# Review")],
+                ),
+            )
+            return f"Resumed session: {session_id}"
+
+    app = TauTuiApp(CrossProjectSession())
+    app._refresh = lambda: None  # type: ignore[method-assign]
+    app._notify = lambda *args, **kwargs: None  # type: ignore[method-assign]
+
+    await app._resume_session("destination-session")
+
+    assert app.state.cwd == destination_cwd
+    assert [(item.role, item.text) for item in app.state.items] == [
+        ("assistant", "Reading skill."),
+        ("skill", "Loading skill: review"),
+    ]
+
+
+@pytest.mark.anyio
 async def test_tui_app_shows_startup_update_notice_first_in_bright_yellow() -> None:
     session = FakeSession(messages=[UserMessage(content="Earlier prompt")])
     app = TauTuiApp(
@@ -11903,7 +11956,15 @@ async def test_tui_app_runs_initial_prompt() -> None:
     assert any(item.role == "user" and item.text == "explain this repo" for item in app.state.items)
 
 
-def test_huggingface_startup_route_prefers_resumed_session_pin(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("mode", "expected_outbound_route"),
+    [("automatic", None), ("fixed", "fireworks-ai")],
+)
+def test_huggingface_tui_resume_uses_only_fixed_route(
+    tmp_path: Path,
+    mode: str,
+    expected_outbound_route: str | None,
+) -> None:
     provider = OpenAICompatibleProviderConfig(
         name="huggingface",
         models=("zai-org/GLM-5.2",),
@@ -11921,9 +11982,18 @@ def test_huggingface_startup_route_prefers_resumed_session_pin(tmp_path: Path) -
         updated_at=1.0,
         provider_name="huggingface",
         inference_provider="fireworks-ai",
+        inference_provider_mode=mode,  # type: ignore[arg-type]
     )
 
-    assert tui_app._startup_inference_provider(selection, record) == "fireworks-ai"
+    observed = tui_app._startup_inference_provider(selection, record)
+    observed_mode = tui_app._startup_inference_provider_mode(selection, record)
+
+    assert observed == "fireworks-ai"
+    assert observed_mode == mode
+    assert (
+        tui_app.outbound_huggingface_inference_provider(observed, observed_mode)
+        == expected_outbound_route
+    )
     assert tui_app._startup_inference_provider(selection, None) == "deepinfra"
 
 

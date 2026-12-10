@@ -134,7 +134,11 @@ from tau_coding.provider_config import (
     upsert_openai_compatible_provider,
     upsert_saved_provider,
 )
-from tau_coding.provider_runtime import ClosableModelProvider, create_model_provider
+from tau_coding.provider_runtime import (
+    ClosableModelProvider,
+    create_model_provider,
+    outbound_huggingface_inference_provider,
+)
 from tau_coding.resources import ResourceDiagnostic, TauResourcePaths
 from tau_coding.session import (
     TREE_RUNNING_MESSAGE,
@@ -5423,7 +5427,7 @@ class TauTuiApp(App[None]):
                 await self._set_thinking_level(command.thinking_level)
             if command.theme is not None:
                 self._set_tui_theme(command.theme)
-            self.state.set_skills(self.session.skills)
+            self._sync_state_session_context()
             if command.message:
                 if _command_message_uses_notification(text, command.message):
                     self._notify(command.message)
@@ -5466,8 +5470,14 @@ class TauTuiApp(App[None]):
             return
         self._prompt_history = (*self._prompt_history, text)
 
+    def _sync_state_session_context(self) -> None:
+        """Update display context that may change with the active session."""
+        self.state.set_skills(self.session.skills)
+        self.state.cwd = Path(self.session.cwd)
+
     def _load_session_messages_from_session(self) -> None:
         """Load visible session messages and reseed prompt history from them."""
+        self._sync_state_session_context()
         self.state.load_messages(self.session.messages)
         self._prompt_history = tuple(
             message.text
@@ -5518,7 +5528,6 @@ class TauTuiApp(App[None]):
                 self._compaction_worker = None
                 self._refresh_chrome_if_mounted()
         self.state.clear()
-        self.state.set_skills(self.session.skills)
         self._load_session_messages_from_session()
         self._notify(compact_message)
         self._refresh()
@@ -6723,7 +6732,6 @@ class TauTuiApp(App[None]):
         self._compaction_worker = None
         self._compacting = False
         self.state.clear()
-        self.state.set_skills(self.session.skills)
         self._load_session_messages_from_session()
         self._refresh()
         if notify:
@@ -7041,7 +7049,7 @@ class TauTuiApp(App[None]):
                 severity="error",
             )
         else:
-            self.state.set_skills(self.session.skills)
+            self._sync_state_session_context()
             self._completion_state = self._build_completion_state("")
             self._refresh()
             self._notify(f"Saved /{template.name} and reloaded resources.")
@@ -7206,7 +7214,6 @@ class TauTuiApp(App[None]):
             resume_message = await self.session.resume(session_id)
             self._reload_session_themes()
             self.state.clear()
-            self.state.set_skills(self.session.skills)
             self._load_session_messages_from_session()
             current_cwd = Path(self.session.cwd).resolve()
             if current_cwd != previous_cwd:
@@ -7291,7 +7298,6 @@ class TauTuiApp(App[None]):
             if isawaitable(result):
                 result = await result
             self.state.clear()
-            self.state.set_skills(self.session.skills)
             self._load_session_messages_from_session()
             if isinstance(result, SessionTreeBranchResult):
                 if result.input_prefill is not None:
@@ -7316,7 +7322,6 @@ class TauTuiApp(App[None]):
             await new_session()
             self._reload_session_themes()
             self.state.clear()
-            self.state.set_skills(self.session.skills)
             self._load_session_messages_from_session()
         except Exception as exc:  # noqa: BLE001 - surface command failures in the TUI
             self._notify(f"Error: {exc}", severity="error")
@@ -9259,7 +9264,10 @@ async def run_tui_app(
                 selection.provider,
                 # A live Codex default is validated by the staged session loader.
                 model=selection.model if selection.model in selection.provider.models else None,
-                inference_provider=inference_provider,
+                inference_provider=outbound_huggingface_inference_provider(
+                    inference_provider,
+                    inference_provider_mode,
+                ),
                 thinking_level=(
                     resolve_startup_thinking_level(
                         selection.provider,
