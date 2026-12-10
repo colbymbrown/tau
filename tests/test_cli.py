@@ -492,6 +492,54 @@ def test_json_print_mode_suppresses_update_notice(monkeypatch: pytest.MonkeyPatc
     assert result.stderr == ""
 
 
+def test_startup_update_check_is_disabled_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # This fork does not advertise upgrades that could overwrite local changes.
+    monkeypatch.setattr(
+        cli,
+        "cached_update_notice",
+        lambda version: (UpdateNotice(current_version=version, latest_version="9.9.9"), False),
+    )
+    monkeypatch.setattr(
+        cli,
+        "startup_update_notice",
+        lambda version: UpdateNotice(current_version=version, latest_version="9.9.9"),
+    )
+
+    assert cli.STARTUP_UPDATE_CHECK_ENABLED is False
+    assert cli._cached_startup_update_notice() is None
+    assert cli._deferred_startup_update_notice() is None
+    assert cli._startup_update_notice() is None
+
+
+def test_text_print_mode_suppresses_update_notice_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_run_openai_print_mode(
+        prompt: str,
+        model: str | None,
+        cwd: Path,
+        output: PrintOutputMode,
+        provider_name: str | None,
+        *extra: object,
+    ) -> bool:
+        del prompt, model, cwd, output, provider_name, extra
+        return True
+
+    monkeypatch.setattr(
+        cli,
+        "startup_update_notice",
+        lambda version: UpdateNotice(current_version=version, latest_version="9.9.9"),
+    )
+    monkeypatch.setattr(cli, "run_openai_print_mode", fake_run_openai_print_mode)
+
+    result = CliRunner().invoke(app, ["-p", "hello"])
+
+    assert result.exit_code == 0
+    assert "is available" not in result.stderr
+
+
 def test_utility_command_does_not_check_for_updates(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         cli,
@@ -555,6 +603,7 @@ def test_tui_startup_does_not_wait_for_pypi_update_check(
         notices.append(args[7])
 
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "STARTUP_UPDATE_CHECK_ENABLED", True)
     monkeypatch.setattr(
         cli,
         "_startup_update_notice",
@@ -579,6 +628,7 @@ async def test_run_openai_tui_defers_due_update_check_to_the_app(
 ) -> None:
     deferred_checks: list[object] = []
     monkeypatch.setattr(cli, "_require_interactive_terminal", lambda: None)
+    monkeypatch.setattr(cli, "STARTUP_UPDATE_CHECK_ENABLED", True)
 
     async def fake_run_tui_app(**kwargs: object) -> None:
         deferred_checks.append(kwargs["deferred_startup_update_notice"])

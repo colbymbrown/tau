@@ -710,18 +710,30 @@ async def run_openai_tui(
     )
 
 
+# This fork ships local customizations that a package-manager upgrade would
+# overwrite, so startup never advertises an available Tau release. `tau update`
+# remains available as a deliberate, explicit action.
+STARTUP_UPDATE_CHECK_ENABLED = False
+
+
 def _startup_update_notice() -> UpdateNotice | None:
+    if not STARTUP_UPDATE_CHECK_ENABLED:
+        return None
     return startup_update_notice(_current_version())
 
 
 def _cached_startup_update_notice() -> UpdateNotice | None:
     """Return a cached update notice without contacting PyPI."""
+    if not STARTUP_UPDATE_CHECK_ENABLED:
+        return None
     notice, _check_due = cached_update_notice(_current_version())
     return notice
 
 
 def _deferred_startup_update_notice() -> Callable[[], str | None] | None:
     """Return a blocking PyPI check for the TUI to run when the cache is stale."""
+    if not STARTUP_UPDATE_CHECK_ENABLED:
+        return None
     _notice, check_due = cached_update_notice(_current_version())
     if not check_due:
         return None
